@@ -1,0 +1,49 @@
+name: 활동 그림 다시 그리기
+
+on:
+  schedule:
+    # 정각에는 예약이 몰려 늦어지거나 빠질 수 있다. 한국 시각으로 오전 3시 23분이다.
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: activity
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 시험
+        run: node --test
+
+      - name: 공개 활동 읽기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.repository_owner }}
+        run: gh api graphql -f login="$LOGIN" -F query=@activity/calendar.graphql > "$RUNNER_TEMP/calendar.json"
+
+      - name: 그리기
+        run: node activity/draw.mjs "$RUNNER_TEMP/calendar.json"
+
+      - name: 바뀐 날에만 커밋
+        run: |
+          git add images/activity-*.svg
+          if git diff --cached --quiet; then
+            echo "그림이 그대로입니다."
+            exit 0
+          fi
+          # 계정 주인의 이름으로 남기면 이 커밋이 다시 활동으로 세어진다.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "활동 그림을 다시 그림"
+          git push
